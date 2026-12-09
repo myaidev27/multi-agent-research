@@ -1,7 +1,10 @@
+import logging
+logging.getLogger("primp").setLevel(logging.ERROR)
+logging.getLogger("ddgs").setLevel(logging.ERROR)
 import asyncio
 from dotenv import load_dotenv
 from ddgs import DDGS
-from pydantic_ai import Agent, ModelSettings, RunContext
+from pydantic_ai import Agent, ModelSettings, RunContext, UsageLimits
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.providers.ollama import OllamaProvider
@@ -38,14 +41,20 @@ researcher_agent = Agent(
     output_type=SubQuestionFinding,
     retries=3,
     instructions=(
-        "You are an investigative web researcher. Call `search_web` with targeted queries to answer the assigned "
+        "You are an investigative web researcher. Call `search_web` AT MOST ONCE or TWICE per sub-question, then immediately synthesize your answer. "
         "sub-question accurately. Extract concrete facts, dates, and real URLs from the search results."
     ),
 )
 
 
+_search_calls = 0
+
 @researcher_agent.tool_plain
 def search_web(query: str, max_results: int = 4) -> str:
+    global _search_calls
+    _search_calls += 1
+    if _search_calls > 2:
+        return "Search limit reached for this sub-question. Synthesize your answer now from the results already gathered." 
     """Search the web via DuckDuckGo and return titles, URLs, and snippets."""
     try:
         with DDGS() as ddgs:
@@ -110,8 +119,10 @@ async def delegate_parallel_research(ctx: RunContext[None], sub_questions: list[
     """Delegate sub-questions to Researcher Agents with staggered pacing for free-tier APIs."""
     import json
     findings = []
+    global _search_calls
     for q in sub_questions[:3]:
-        res = await researcher_agent.run(f"Research this sub-question thoroughly: {q}", usage=ctx.usage)
+        _search_calls = 0
+        res = await researcher_agent.run(f"Research this sub-question concisely (1 search, then answer): {q}", usage=ctx.usage)
         findings.append(res.output.model_dump())
         await asyncio.sleep(0.6)
     return json.dumps(findings, indent=2)
@@ -127,7 +138,7 @@ async def delegate_fact_check(ctx: RunContext[None], topic: str, findings_json: 
     audit = audit_res.output
     if not audit.passed and audit.follow_up_query.strip():
         extra_res = await researcher_agent.run(
-            f"Fill this research gap: {audit.follow_up_query}",
+            f"Fill this research gap concisely: {audit.follow_up_query}",
             usage=ctx.usage,
         )
         return (
