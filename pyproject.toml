@@ -1,0 +1,26 @@
+[project]
+name = "multi-agent-research"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "myaidev27", email = "myaidev27@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "ddgs>=9.16.1",
+    "google-genai>=2.34.0",
+    "groq>=1.7.0",
+    "openai>=3.66.0",
+    "pydantic-ai[google,groq,openai]>=2.80.0",
+    "python-dotenv>=1.2.4",
+    "rich>=15.0.0",
+    "streamlit>=1.68.0",
+]
+
+[project.scripts]
+multi-agent-research = "multi_agent_research:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
